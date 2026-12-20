@@ -23,7 +23,7 @@ local function GetSourceSDKPath()
 		return
 	end
 
-	return path.getrelative(_SCRIPT_DIR, directory)
+	return dir
 end
 
 local sourcesdk_path = GetSourceSDKPath()
@@ -61,7 +61,9 @@ function CreateWorkspace(config)
 		language("C++")
 		location(_workspace.directory)
 		warnings("Extra")
-		multiprocessorcompile("On")
+		if is_vs and multiprocessorcompile then
+			multiprocessorcompile("On")
+		end
 		characterset("MBCS")
 		intrinsics("On")
 		inlining("Auto")
@@ -98,12 +100,22 @@ function CreateWorkspace(config)
 			defines("NDEBUG")
 			runtime("Release")
 
-		filter("configurations:Release")
-			linktimeoptimization("On")
-			optimize("Full")
-			symbols("Off")
-			defines("NDEBUG")
-			runtime("Release")
+        filter("configurations:Release")
+
+        filter("system:windows")
+            if linktimeoptimization then
+                linktimeoptimization("On")
+            end
+
+        filter("system:linux")
+            buildoptions({"-flto"})
+            linkoptions({"-flto"})
+
+        filter({})
+            optimize("Full")
+            symbols("Off")
+            defines("NDEBUG")
+            runtime("Release")
 
 		if not abi_compatible then
 			filter("configurations:Debug")
@@ -326,7 +338,7 @@ function CreateProject(config)
 			if is_vs then
 				pchsource(config.pch_source)
 			end
-		else
+		elseif enablepch then
 			enablepch("Off")
 		end
 
@@ -345,12 +357,12 @@ function CreateProject(config)
 
 		if not manual_files then
 			files({
-				_project.directory .. "/*.h",
-				_project.directory .. "/*.hpp",
-				_project.directory .. "/*.hxx",
-				_project.directory .. "/*.c",
-				_project.directory .. "/*.cpp",
-				_project.directory .. "/*.cxx"
+				_project.directory .. "/**.h",
+				_project.directory .. "/**.hpp",
+				_project.directory .. "/**.hxx",
+				_project.directory .. "/**.c",
+				_project.directory .. "/**.cpp",
+				_project.directory .. "/**.cxx"
 			})
 		end
 
@@ -372,6 +384,10 @@ function CreateProject(config)
 			files(filepath)
 			vpaths({["garrysmod_common"] = filepath})
 		end
+
+		filter("system:windows")
+			files(sourcesdk_path .. "/public/tier0/memoverride.cpp")
+		filter({})
 
 		targetprefix("")
 		targetextension(".dll")
